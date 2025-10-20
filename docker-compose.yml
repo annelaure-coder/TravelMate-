@@ -1,0 +1,150 @@
+version: '3.8'
+
+services:
+  # Databases
+  mysql:
+    image: mysql:8.0
+    container_name: travelmate-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: travelmate
+      MYSQL_USER: travelmate
+      MYSQL_PASSWORD: travelmate123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - travelmate-network
+
+  mongodb:
+    image: mongo:7.0
+    container_name: travelmate-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin123
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - travelmate-network
+
+  # Service Discovery
+  eureka-server:
+    build: ./eureka-server
+    container_name: travelmate-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - travelmate-network
+    depends_on:
+      - mysql
+
+  # Configuration Server
+  config-server:
+    build: ./config-server
+    container_name: travelmate-config
+    ports:
+      - "8888:8888"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - travelmate-network
+    depends_on:
+      - eureka-server
+
+  # API Gateway
+  api-gateway:
+    build: ./api-gateway
+    container_name: travelmate-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+    networks:
+      - travelmate-network
+    depends_on:
+      - config-server
+      - eureka-server
+
+  # Microservices
+  user-service:
+    build: ./user-service
+    container_name: travelmate-user-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=travelmate
+      - MYSQL_USERNAME=travelmate
+      - MYSQL_PASSWORD=travelmate123
+    networks:
+      - travelmate-network
+    depends_on:
+      - mysql
+      - eureka-server
+      - config-server
+
+  booking-service:
+    build: ./booking-service
+    container_name: travelmate-booking-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=travelmate
+      - MYSQL_USERNAME=travelmate
+      - MYSQL_PASSWORD=travelmate123
+    networks:
+      - travelmate-network
+    depends_on:
+      - mysql
+      - eureka-server
+      - config-server
+
+  payment-service:
+    build: ./payment-service
+    container_name: travelmate-payment-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_DATABASE=travelmate
+      - MYSQL_USERNAME=travelmate
+      - MYSQL_PASSWORD=travelmate123
+    networks:
+      - travelmate-network
+    depends_on:
+      - mysql
+      - eureka-server
+      - config-server
+
+  # Frontend
+  frontend:
+    build: ./frontend
+    container_name: travelmate-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080
+    networks:
+      - travelmate-network
+    depends_on:
+      - api-gateway
+
+volumes:
+  mysql_data:
+  mongodb_data:
+
+networks:
+  travelmate-network:
+    driver: bridge
